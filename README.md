@@ -44,7 +44,7 @@ L'application tient en un seul fichier, `index.html`, sans installation ni serve
 2. **Relances préventives** : choisir la fenêtre « 14-20 j » et le nombre d'appels possibles. Les lignes surlignées sont les appels de la semaine ; le bouton « Copier la liste » permet de la coller dans Excel.
 3. **Factures échues** : étape du calendrier de relance (J+7, J+14, J+21, J+28, mise en demeure vers J+35) et pénalités de retard, plus l'indemnité de 40 €.
 4. **Test X contre Z** : refaire le test en changeant la fenêtre ou la capacité.
-5. **Importer un CSV** : un export ERP avec une ligne par facture. Les colonnes sont détectées automatiquement, en français ou en anglais, avec `,` ou `;`, et des dates `jj/mm/aaaa` ou `aaaa-mm-jj`.
+5. **Importer un fichier** : un export ERP en Excel (`.xlsx`, `.xls`) ou en CSV, avec une ligne par facture. Les colonnes sont détectées automatiquement, en français ou en anglais. Pour un classeur à plusieurs onglets, l'application prend celui qui contient le plus grand tableau. La lecture des fichiers Excel demande une connexion internet.
 
 Colonnes obligatoires : client, date de facture, date d'échéance, montant, date de règlement (vide si la facture est ouverte). Colonnes facultatives : numéro de facture, litige, facture dématérialisée.
 
@@ -63,9 +63,10 @@ analysis/
 data/
   ibm_accounts_receivable.csv   Jeu IBM « Accounts Receivable » (simulé), format d'origine
   demo_ibm.csv                  Même jeu, colonnes utiles, dates ISO (intégré à l'application)
-  exemples/                     Fichiers de test aux intitulés et formats différents
+  exemples/                     Fichiers CSV de test aux intitulés et formats différents
+  exemples_excel/               Fichiers Excel de test (dont 2 cas pièges) et modèle vierge à remplir
 results/                   Résultats chiffrés et graphiques
-documents/                 Dossier de la séance 1, workflows, plan de travail, rapport final
+documents/                 Dossier de la séance 1, workflows, plan de travail, rapport final, présentation et son guide
 tests/
   test_moteur.js           Vérifie que le moteur JavaScript redonne les résultats Python
   test_import.js           Vérifie la reconnaissance des colonnes sur tous les fichiers d'exemple

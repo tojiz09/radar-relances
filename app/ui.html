@@ -106,7 +106,7 @@ svg .val{fill:var(--fg);font-family:var(--f-num);font-size:11px}
       <span class="lab">Données</span>
       <div class="btnrow">
         <button id="btnDemo" type="button">Jeu de démonstration</button>
-        <button id="btnImport" type="button" class="primary">Importer un CSV</button>
+        <button id="btnImport" type="button" class="primary">Importer un fichier</button>
       </div>
     </div>
     <div class="field"><label for="date">Date d’observation</label><input id="date" type="date"></div>
@@ -116,8 +116,8 @@ svg .val{fill:var(--fg);font-family:var(--f-num);font-size:11px}
 
   <section class="panel" id="importPanel" hidden>
     <h2>Importer l’export de votre ERP</h2>
-    <p class="sub">Un fichier CSV (séparateur virgule ou point-virgule) avec une ligne par facture, factures payées et ouvertes. Le fichier reste dans votre navigateur : rien n’est envoyé.</p>
-    <div class="drop" id="drop">Déposez le fichier ici ou <button type="button" id="btnPick">choisissez-le</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+    <p class="sub">Un fichier Excel (.xlsx, .xls) ou CSV (séparateur virgule ou point-virgule) avec une ligne par facture, factures payées et ouvertes. Le fichier reste dans votre navigateur : rien n’est envoyé.</p>
+    <div class="drop" id="drop">Déposez le fichier Excel ou CSV ici, ou <button type="button" id="btnPick">choisissez-le</button><input type="file" id="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></div>
     <div id="mapZone" hidden>
       <div class="mapgrid" id="mapGrid"></div>
       <div class="btnrow" style="margin-top:12px"><button type="button" class="primary" id="btnApply">Utiliser ces colonnes</button><span class="status" id="mapStatus"></span></div>
@@ -236,6 +236,7 @@ svg .val{fill:var(--fg);font-family:var(--f-num);font-size:11px}
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script id="demoData" type="text/plain">@@DEMO@@</script>
 <script>
 @@CORE@@
@@ -431,18 +432,48 @@ function runTest() {
 
 function renderAll() { renderRel(); renderEch(); renderDash(); renderVars(); }
 
-// ---------- import CSV ----------
+// ---------- import CSV ou Excel ----------
 const FIELDS = [['cust', 'Client *'], ['id', 'N° de facture'], ['inv', 'Date de facture *'], ['due', 'Date d’échéance *'], ['amt', 'Montant *'], ['settled', 'Date de règlement'], ['disp', 'Litige'], ['elec', 'Facture dématérialisée']];
+function showMapping(P, info) {
+  S.raw = P; const g = Core.guessMapping(P.head);
+  $('#mapGrid').innerHTML = FIELDS.map(([k, l]) => `<div class="field"><label for="m_${k}">${l}</label><select id="m_${k}"><option value="">— aucune —</option>${P.head.map(h => `<option ${g[k] === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>`).join('');
+  $('#mapZone').hidden = false; $('#mapStatus').textContent = `${info}${P.rows.length} lignes lues, ${P.head.length} colonnes. Vérifiez la correspondance.`;
+}
+// Excel : on prend l'onglet qui contient le plus grand tableau ; l'en-tête est la première ligne d'au moins 3 cellules remplies
+function tableFromWorkbook(wb) {
+  let best = null;
+  for (const name of wb.SheetNames) {
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false });
+    const hi = aoa.findIndex(r => r.filter(v => String(v).trim() !== '').length >= 3);
+    if (hi < 0) continue;
+    const n = aoa.length - hi - 1;
+    if (!best || n > best.n) best = { name, aoa, hi, n };
+  }
+  if (!best) throw new Error('aucun tableau trouvé');
+  const head = best.aoa[best.hi].map((h, i) => String(h).trim() || 'Colonne ' + (i + 1));
+  const rows = best.aoa.slice(best.hi + 1).filter(r => r.some(v => String(v).trim() !== ''))
+    .map(r => Object.fromEntries(head.map((h, i) => [h, r[i] === undefined || r[i] === null ? '' : String(r[i]).trim()])));
+  return { head, rows, sheet: best.name, nSheets: wb.SheetNames.length };
+}
 function handleFile(file) {
+  const isExcel = /\.(xlsx|xlsm|xls)$/i.test(file.name) || /spreadsheet|excel/i.test(file.type);
   const fr = new FileReader();
-  fr.onload = () => {
-    try {
-      const P = Core.parseCSV(String(fr.result)); S.raw = P; const g = Core.guessMapping(P.head);
-      $('#mapGrid').innerHTML = FIELDS.map(([k, l]) => `<div class="field"><label for="m_${k}">${l}</label><select id="m_${k}"><option value="">— aucune —</option>${P.head.map(h => `<option ${g[k] === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>`).join('');
-      $('#mapZone').hidden = false; $('#mapStatus').textContent = `${P.rows.length} lignes lues, ${P.head.length} colonnes. Vérifiez la correspondance.`;
-    } catch (e) { $('#mapStatus').innerHTML = '<span class="err">Fichier illisible : vérifiez qu’il s’agit bien d’un CSV.</span>'; $('#mapZone').hidden = false; }
-  };
-  fr.readAsText(file);
+  if (isExcel) {
+    if (typeof XLSX === 'undefined') { $('#mapStatus').innerHTML = '<span class="err">La lecture des fichiers Excel n’est pas disponible (pas de connexion internet). Enregistrez le fichier au format CSV depuis Excel, puis importez-le.</span>'; $('#mapZone').hidden = false; return; }
+    fr.onload = () => {
+      try {
+        const T = tableFromWorkbook(XLSX.read(new Uint8Array(fr.result), { type: 'array' }));
+        showMapping({ head: T.head, rows: T.rows }, `Fichier Excel, onglet « ${T.sheet} »${T.nSheets > 1 ? ' (le plus grand des ' + T.nSheets + ' onglets)' : ''} : `);
+      } catch (e) { $('#mapStatus').innerHTML = '<span class="err">Fichier Excel illisible : ' + esc(e.message) + '.</span>'; $('#mapZone').hidden = false; }
+    };
+    fr.readAsArrayBuffer(file);
+  } else {
+    fr.onload = () => {
+      try { showMapping(Core.parseCSV(String(fr.result)), 'Fichier CSV : '); }
+      catch (e) { $('#mapStatus').innerHTML = '<span class="err">Fichier illisible : vérifiez qu’il s’agit bien d’un fichier CSV ou Excel.</span>'; $('#mapZone').hidden = false; }
+    };
+    fr.readAsText(file);
+  }
 }
 function applyMap() {
   const map = Object.fromEntries(FIELDS.map(([k]) => [k, $('#m_' + k).value]));
@@ -451,7 +482,7 @@ function applyMap() {
   if (!map.settled) { $('#mapStatus').innerHTML = '<span class="err">Choisissez la colonne « Date de règlement » : sans elle, l’application ne peut pas savoir quelles factures ont été payées en retard, donc ne peut pas apprendre.</span>'; return; }
   try {
     const N = Core.normalize(S.raw.rows, map);
-    if (N.rows.length < 50) { $('#mapStatus').innerHTML = `<span class="err">Seulement ${N.rows.length} lignes valides : vérifiez le format des dates et des montants.</span>`; return; }
+    if (N.rows.length < 50) { $('#mapStatus').innerHTML = N.errors.length > N.rows.length ? `<span class="err">Seulement ${N.rows.length} lignes valides sur ${N.rows.length + N.errors.length} : vérifiez le format des dates et des montants.</span>` : `<span class="err">Seulement ${N.rows.length} factures : il en faut au moins 50, dont l’échéance date de plus de 46 jours, pour que le score puisse apprendre.</span>`; return; }
     const paid = N.rows.filter(r => r.settled !== null).length;
     if (paid < 50) { $('#mapStatus').innerHTML = `<span class="err">Seulement ${paid} factures ont une date de règlement lisible : vérifiez la colonne choisie.</span>`; return; }
     load(N.rows, false, 'Votre fichier');

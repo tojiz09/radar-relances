@@ -14,6 +14,7 @@ const Core = (() => {
   function parseDate(s, order) {
     if (s === null || s === undefined) return null;
     s = String(s).trim(); if (!s) return null;
+    if (/^\d{5}(\.\d+)?$/.test(s)) { const v = Math.floor(+s); if (v > 20000 && v < 80000) return v - 25569; } // date Excel (numéro de série)
     let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
     if (m) return dayNum(+m[1], +m[2], +m[3]);
     m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
